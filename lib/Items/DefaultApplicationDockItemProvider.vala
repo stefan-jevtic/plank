@@ -46,7 +46,7 @@ namespace Plank
 			current_workspace_only = Prefs.CurrentWorkspaceOnly;
 			
 			if (current_workspace_only)
-				connect_wnck ();
+				WindowTracker.get_default ().active_workspace_changed.connect (update_visible_elements);
 		}
 		
 		~DefaultApplicationDockItemProvider ()
@@ -55,7 +55,7 @@ namespace Plank
 			Prefs.notify["PinnedOnly"].disconnect (handle_pinned_only_changed);
 			
 			if (current_workspace_only)
-				disconnect_wnck ();
+				WindowTracker.get_default ().active_workspace_changed.disconnect (update_visible_elements);
 		}
 		
 		protected override void update_visible_elements ()
@@ -63,11 +63,10 @@ namespace Plank
 			Logger.verbose ("DefaultDockItemProvider.update_visible_items ()");
 			
 			if (Prefs.CurrentWorkspaceOnly) {
-				unowned Wnck.Workspace? active_workspace = Wnck.Screen.get_default ().get_active_workspace ();
 				foreach (var item in internal_elements) {
 					unowned TransientDockItem? transient = (item as TransientDockItem);
-					item.IsAttached = (transient == null || transient.App == null || active_workspace == null
-						|| WindowControl.has_window_on_workspace (transient.App, active_workspace));
+					item.IsAttached = (transient == null || transient.App == null
+						|| transient.App.has_window_on_active_workspace ());
 				}
 			} else {
 				foreach (var item in internal_elements)
@@ -93,10 +92,10 @@ namespace Plank
 					favs.add (item.Launcher);
 			}
 			
-			Matcher.get_default ().set_favorites (favs);
+			WindowTracker.get_default ().set_favorites (favs);
 		}
 		
-		protected override void app_opened (Bamf.Application app)
+		protected override void app_opened (RunningApp app)
 		{
 			unowned ApplicationDockItem? found = item_for_application (app);
 			if (found != null) {
@@ -119,55 +118,6 @@ namespace Plank
 				remove (item);
 		}
 		
-		void connect_wnck ()
-		{
-			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
-			
-			screen.active_window_changed.connect_after (handle_window_changed);
-			screen.active_workspace_changed.connect_after (handle_workspace_changed);
-			screen.viewports_changed.connect_after (handle_viewports_changed);
-		}
-		
-		void disconnect_wnck ()
-		{
-			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
-			
-			screen.active_window_changed.disconnect (handle_window_changed);
-			screen.active_workspace_changed.disconnect (handle_workspace_changed);
-			screen.viewports_changed.disconnect (handle_viewports_changed);
-		}
-		
-		[CCode (instance_pos = -1)]
-		void handle_window_changed (Wnck.Screen screen, Wnck.Window? previous)
-		{
-			unowned Wnck.Workspace? active_workspace = screen.get_active_workspace ();
-			if (previous == null || active_workspace == null
-				|| previous.get_workspace () == active_workspace)
-				return;
-			
-			update_visible_elements ();
-		}
-		
-		[CCode (instance_pos = -1)]
-		void handle_workspace_changed (Wnck.Screen screen, Wnck.Workspace? previous)
-		{
-			unowned Wnck.Workspace? active_workspace = screen.get_active_workspace ();
-			if (active_workspace != null && active_workspace.is_virtual ())
-				return;
-			
-			update_visible_elements ();
-		}
-		
-		[CCode (instance_pos = -1)]
-		void handle_viewports_changed (Wnck.Screen screen)
-		{
-			unowned Wnck.Workspace? active_workspace = screen.get_active_workspace ();
-			if (active_workspace != null && !active_workspace.is_virtual ())
-				return;
-			
-			update_visible_elements ();
-		}
-		
 		void handle_setting_changed ()
 		{
 			if (current_workspace_only == Prefs.CurrentWorkspaceOnly)
@@ -176,9 +126,9 @@ namespace Plank
 			current_workspace_only = Prefs.CurrentWorkspaceOnly;
 			
 			if (current_workspace_only)
-				connect_wnck ();
+				WindowTracker.get_default ().active_workspace_changed.connect (update_visible_elements);
 			else
-				disconnect_wnck ();
+				WindowTracker.get_default ().active_workspace_changed.disconnect (update_visible_elements);
 			
 			update_visible_elements ();
 		}
@@ -196,7 +146,7 @@ namespace Plank
 			var transient_items = new Gee.ArrayList<DockElement> ();
 			
 			// Match running applications to their available dock-items
-			foreach (var app in Matcher.get_default ().active_launchers ()) {
+			foreach (var app in WindowTracker.get_default ().get_running_apps ()) {
 				unowned ApplicationDockItem? found = item_for_application (app);
 				if (found != null) {
 					found.App = app;
@@ -248,7 +198,7 @@ namespace Plank
 		
 		protected override void handle_item_deleted (DockItem item)
 		{
-			unowned Bamf.Application? app = null;
+			RunningApp? app = null;
 			if (item is ApplicationDockItem)
 				app = ((ApplicationDockItem) item).App;
 			

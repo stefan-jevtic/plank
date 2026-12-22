@@ -63,13 +63,10 @@ namespace Plank
 			screen.monitors_changed.connect (screen_changed);
 			screen.size_changed.connect (screen_changed);
 			screen.composited_changed.connect (screen_composited_changed);
+			WindowTracker.get_default ().monitors_changed.connect (prefs_monitor_changed);
 			
 			// NOTE don't call update_monitor_geo to avoid a double-call of dockwindow.set_size on startup
-			if (environment_is_session_desktop (XdgSessionDesktop.GNOME | XdgSessionDesktop.UBUNTU)) {
-				screen.get_monitor_geometry (find_monitor_number (screen, controller.prefs.Monitor), out monitor_geo);
-			} else {
-				monitor_geo = screen.get_monitor_workarea (find_monitor_number (screen, controller.prefs.Monitor));
-			}
+			monitor_geo = get_monitor_area (screen, find_monitor_number (screen, controller.prefs.Monitor));
 			
 			screen_is_composited = screen.is_composited ();
 		}
@@ -81,6 +78,7 @@ namespace Plank
 			screen.monitors_changed.disconnect (screen_changed);
 			screen.size_changed.disconnect (screen_changed);
 			screen.composited_changed.disconnect (screen_composited_changed);
+			WindowTracker.get_default ().monitors_changed.disconnect (prefs_monitor_changed);
 			controller.prefs.notify.disconnect (prefs_changed);
 			
 			draw_values.clear ();
@@ -116,7 +114,7 @@ namespace Plank
 		static int find_monitor_number (Gdk.Screen screen, string plug_name)
 		{
 			if (plug_name == "")
-				return screen.get_primary_monitor ();
+				return find_primary_monitor_number (screen);
 			
 			int n_monitors = screen.get_n_monitors ();
 			
@@ -126,7 +124,42 @@ namespace Plank
 					return i;
 			}
 			
-			return screen.get_primary_monitor ();
+			return find_primary_monitor_number (screen);
+		}
+		
+		static int find_primary_monitor_number (Gdk.Screen screen)
+		{
+			// Wayland itself has no notion of a primary monitor
+			var primary = WindowTracker.get_default ().get_primary_monitor ();
+			return (primary >= 0 ? primary : screen.get_primary_monitor ());
+		}
+		
+		/**
+		 * Gets the area of the given monitor which the dock is placed in.
+		 */
+		static Gdk.Rectangle get_monitor_area (Gdk.Screen screen, int monitor)
+		{
+			Gdk.Rectangle area;
+			
+			if (environment_is_wayland_display ()) {
+				screen.get_monitor_geometry (monitor, out area);
+				area = WindowTracker.get_default ().get_work_area (area);
+			} else if (environment_is_session_desktop (XdgSessionDesktop.GNOME | XdgSessionDesktop.UBUNTU)) {
+				screen.get_monitor_geometry (monitor, out area);
+			} else {
+				area = screen.get_monitor_workarea (monitor);
+			}
+			
+			return area;
+		}
+		
+		/**
+		 * Gets the monitor which the dock is placed on.
+		 */
+		public Gdk.Monitor get_monitor ()
+		{
+			unowned Gdk.Screen screen = controller.window.get_screen ();
+			return screen.get_display ().get_monitor (find_monitor_number (screen, controller.prefs.Monitor));
 		}
 		
 		void prefs_monitor_changed ()
@@ -138,11 +171,7 @@ namespace Plank
 		{
 			var old_monitor_geo = monitor_geo;
 			
-			if (environment_is_session_desktop (XdgSessionDesktop.GNOME | XdgSessionDesktop.UBUNTU)) {
-				screen.get_monitor_geometry (find_monitor_number (screen, controller.prefs.Monitor), out monitor_geo);
-			} else {
-				monitor_geo = screen.get_monitor_workarea (find_monitor_number (screen, controller.prefs.Monitor));
-			}
+			monitor_geo = get_monitor_area (screen, find_monitor_number (screen, controller.prefs.Monitor));
 			
 			// No need to do anything if nothing has actually changed
 			if (old_monitor_geo.x == monitor_geo.x
@@ -158,6 +187,10 @@ namespace Plank
 			
 			update_dimensions ();
 			update_regions ();
+			
+			// The regions are relative to the dock, so they don't change
+			// if it only moves to another monitor of the same size
+			controller.window.update_size_and_position ();
 			
 			thaw_notify ();
 		}
@@ -685,6 +718,11 @@ namespace Plank
 			}
 			
 			var draw_value = draw_values[item];
+			if (draw_value == null) {
+				// This item was just added and there was no redraw since then
+				update_draw_values (controller.VisibleItems);
+				draw_value = draw_values[item];
+			}
 			if (draw_value == null) {
 				warning ("Without a draw_value there is trouble ahead for '%s'", item.Text);
 				draw_value = new DockItemDrawValue ();
@@ -1515,6 +1553,14 @@ namespace Plank
 			}
 			
 			return { x, y, 0, 0 };
+		}
+		
+		/**
+		 * Gets the size of the area at the screen-edge which is covered by the dock.
+		 */
+		public int get_exclusive_size ()
+		{
+			return (is_horizontal_dock () ? VisibleDockHeight : VisibleDockWidth);
 		}
 		
 		/**

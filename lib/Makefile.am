@@ -95,6 +95,8 @@ libplank_la_VALASOURCES = \
 	Items/PlaceholderDockItem.vala \
 	Items/PlankDockItem.vala \
 	Items/TransientDockItem.vala \
+	Services/BamfWindowTracker.vala \
+	Services/BridgeWindowTracker.vala \
 	Services/Environment.vala \
 	Services/EnvironmentSettings.vala \
 	Services/Logger.vala \
@@ -103,10 +105,12 @@ libplank_la_VALASOURCES = \
 	Services/Settings.vala \
 	Services/System.vala \
 	Services/Unity.vala \
+	Services/WindowTracker.vala \
 	Services/Worker.vala \
 	Widgets/CompositedWindow.vala \
 	Widgets/DockWindow.vala \
 	Widgets/HoverWindow.vala \
+	Widgets/LayerShell.vala \
 	Widgets/PoofWindow.vala \
 	Widgets/PreferencesWindow.vala \
 	Widgets/TitledSeparatorMenuItem.vala \

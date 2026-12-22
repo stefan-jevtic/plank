@@ -40,7 +40,11 @@ namespace Plank
 			app_paintable = true;
 			decorated = false;
 			resizable = false;
-			double_buffered = false;
+			
+			// On Wayland nothing would ever show up, since only buffered drawing gets committed
+			if (!environment_is_wayland_display ())
+				double_buffered = false;
+			
 			
 			unowned Gdk.Screen screen = get_screen ();
 			set_visual (screen.get_rgba_visual () ?? screen.get_system_visual ());

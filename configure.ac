@@ -117,11 +117,12 @@ fi
 # -----------------------------------------------------------
 # Dependencies
 # -----------------------------------------------------------
-GTK_MIN_VERSION=3.10.0
+GTK_MIN_VERSION=3.22.0
 GLIB_MIN_VERSION=2.48.0
 GDK_PIXBUF_MIN_VERSION=2.26.0
 BAMF_MIN_VERSION=0.4.0
 CAIRO_MIN_VERSION=1.13
+LAYER_SHELL_MIN_VERSION=0.6
 
 PLANK_CORE_PKGS="gobject-2.0 >= $GLIB_MIN_VERSION \
                  glib-2.0 >= $GLIB_MIN_VERSION \
@@ -135,6 +136,7 @@ PLANK_CORE_PKGS="gobject-2.0 >= $GLIB_MIN_VERSION \
                  gee-0.8 \
                  libbamf3 >= $BAMF_MIN_VERSION \
                  libwnck-3.0 \
+                 gtk-layer-shell-0 >= $LAYER_SHELL_MIN_VERSION \
                  x11"
 PLANK_CORE_OPTIONAL_PKGS=""
 
@@ -147,6 +149,7 @@ PLANK_CORE_VALA_PKGS="--pkg gio-unix-2.0 \
                       --pkg gee-0.8 \
                       --pkg libbamf3 \
                       --pkg libwnck-3.0 \
+                      --pkg gtk-layer-shell-0 \
                       --pkg posix \
                       --pkg x11"
 
@@ -189,7 +192,7 @@ CFLAGS="$CFLAGS \
  -DGLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_48 \
  -DGLIB_VERSION_MAX_ALLOWED=GLIB_VERSION_2_48 \
  -DGDK_VERSION_MIN_REQUIRED=GDK_VERSION_3_10 \
- -DGDK_VERSION_MAX_ALLOWED=GDK_VERSION_3_10"
+ -DGDK_VERSION_MAX_ALLOWED=GDK_VERSION_3_22"
 
 # -----------------------------------------------------------
 # Optional Dependencies
@@ -348,6 +351,7 @@ AC_CONFIG_FILES([
 Makefile
 data/Makefile
 data/apport/Makefile
+data/cinnamon/Makefile
 data/icons/Makefile
 data/themes/Makefile
 lib/Makefile

@@ -83,6 +83,12 @@ namespace Plank
 			
 			stick ();
 			
+			if (environment_is_wayland_display ()) {
+				GtkLayerShell.init_for_window (this);
+				GtkLayerShell.set_namespace (this, "plank");
+				GtkLayerShell.set_layer (this, GtkLayerShell.Layer.TOP);
+			}
+			
 			add_events (Gdk.EventMask.BUTTON_PRESS_MASK |
 						Gdk.EventMask.BUTTON_RELEASE_MASK |
 						Gdk.EventMask.ENTER_NOTIFY_MASK |
@@ -289,6 +295,10 @@ namespace Plank
 		 */
 		public override bool configure_event (Gdk.EventConfigure event)
 		{
+			// The position isn't known on Wayland
+			if (environment_is_wayland_display ())
+				return base.configure_event (event);
+			
 			var win_rect = controller.position_manager.get_dock_window_region ();
 			var needs_update = (win_rect.width != event.width || win_rect.height != event.height
 				|| win_rect.x != event.x || win_rect.y != event.y);
@@ -506,7 +516,10 @@ namespace Plank
 			var needs_resize = (win_rect.width != width_current || win_rect.height != height_current);
 			
 			var needs_reposition = true;
-			if (get_realized ()) {
+			if (environment_is_wayland_display ()) {
+				needs_reposition = (win_rect.x != requested_x || win_rect.y != requested_y);
+				update_layer_surface ();
+			} else if (get_realized ()) {
 				int x_current, y_current;
 				get_position (out x_current, out y_current);
 				needs_reposition = (win_rect.x != x_current || win_rect.y != y_current
@@ -530,7 +543,8 @@ namespace Plank
 				Logger.verbose ("DockWindow.move (x = %i, y = %i)", win_rect.x, win_rect.y);
 				requested_x = win_rect.x;
 				requested_y = win_rect.y;
-				move (win_rect.x, win_rect.y);
+				if (!environment_is_wayland_display ())
+					move (win_rect.x, win_rect.y);
 				
 				update_icon_regions ();
 				set_struts ();
@@ -554,7 +568,7 @@ namespace Plank
 					continue;
 				
 				var region = controller.position_manager.get_icon_geometry (appitem, use_hidden_region);
-				WindowControl.update_icon_regions (appitem.App, region);
+				appitem.App.update_icon_region (region);
 			}
 		}
 		
@@ -572,7 +586,7 @@ namespace Plank
 			
 			var use_hidden_region = (menu_is_visible () || controller.hide_manager.Hidden);
 			var region = controller.position_manager.get_icon_geometry (appitem, use_hidden_region);
-			WindowControl.update_icon_regions (appitem.App, region);
+			appitem.App.update_icon_region (region);
 		}
 		
 		/**
@@ -646,7 +660,10 @@ namespace Plank
 				} while (iterator.next ());
 			}
 			
-			menu.popup (null, null, position_func, event.button, event.time);
+			if (environment_is_wayland_display ())
+				popup_menu_at_item (position_func != null ? item : null, event);
+			else
+				menu.popup (null, null, position_func, event.button, event.time);
 			
 			return true;
 		}
@@ -753,6 +770,67 @@ namespace Plank
 			push_in = false;
 		}
 		
+		/**
+		 * Shows the popup menu relative to the dock window, which is the only way on Wayland.
+		 *
+		 * @param item the item to show the menu next to, or NULL to use the pointer
+		 * @param event the event which triggered this request
+		 */
+		void popup_menu_at_item (DockItem? item, Gdk.EventButton event)
+		{
+			if (item == null) {
+				menu.popup_at_pointer (event);
+				return;
+			}
+			
+			// Same distance as in PositionManager.get_menu_position ()
+			const int OFFSET = 10;
+			var rect = controller.position_manager.get_hover_region_for_element (item);
+			
+			switch (controller.prefs.Position) {
+			default:
+			case Gtk.PositionType.BOTTOM:
+				rect.y -= OFFSET;
+				menu.popup_at_rect (get_window (), rect, Gdk.Gravity.NORTH, Gdk.Gravity.SOUTH, event);
+				break;
+			case Gtk.PositionType.TOP:
+				rect.height += OFFSET;
+				menu.popup_at_rect (get_window (), rect, Gdk.Gravity.SOUTH, Gdk.Gravity.NORTH, event);
+				break;
+			case Gtk.PositionType.LEFT:
+				rect.width += OFFSET;
+				menu.popup_at_rect (get_window (), rect, Gdk.Gravity.EAST, Gdk.Gravity.WEST, event);
+				break;
+			case Gtk.PositionType.RIGHT:
+				rect.x -= OFFSET;
+				menu.popup_at_rect (get_window (), rect, Gdk.Gravity.WEST, Gdk.Gravity.EAST, event);
+				break;
+			}
+		}
+		
+		/**
+		 * Attaches the dock to its monitor and screen-edge on Wayland.
+		 */
+		void update_layer_surface ()
+		{
+			unowned PositionManager position_manager = controller.position_manager;
+			var position = controller.prefs.Position;
+			
+			layer_shell_set_monitor (this, position_manager.get_monitor ());
+			
+			// The window spans the whole edge, so there is no need for any margin
+			GtkLayerShell.set_anchor (this, GtkLayerShell.Edge.LEFT, position == Gtk.PositionType.LEFT);
+			GtkLayerShell.set_anchor (this, GtkLayerShell.Edge.RIGHT, position == Gtk.PositionType.RIGHT);
+			GtkLayerShell.set_anchor (this, GtkLayerShell.Edge.TOP, position == Gtk.PositionType.TOP);
+			GtkLayerShell.set_anchor (this, GtkLayerShell.Edge.BOTTOM, position == Gtk.PositionType.BOTTOM);
+			
+			// Reserve space only if the dock never hides
+			var exclusive_zone = 0;
+			if (controller.prefs.HideMode == HideType.NONE)
+				exclusive_zone = position_manager.get_exclusive_size ();
+			GtkLayerShell.set_exclusive_zone (this, exclusive_zone);
+		}
+		
 		void set_input_mask ()
 		{
 			if (!get_realized ())
@@ -771,6 +849,11 @@ namespace Plank
 		
 		void set_struts ()
 		{
+			if (environment_is_wayland_display ()) {
+				update_layer_surface ();
+				return;
+			}
+			
 			if (!get_realized ())
 				return;
 			

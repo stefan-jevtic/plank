@@ -1,6 +1,7 @@
 NULL =
 
 SUBDIRS = \
+	cinnamon \
 	icons \
 	themes \
 	$(NULL)

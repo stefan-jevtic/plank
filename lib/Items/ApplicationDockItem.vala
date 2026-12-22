@@ -65,16 +65,16 @@ namespace Plank
 		DbusmenuGtk.Client? Quicklist { get; set; default = null; }
 #endif
 		
-		Bamf.Application? app = null;
-		public Bamf.Application? App {
+		RunningApp? app = null;
+		public RunningApp? App {
 			internal get {
 				// Nasty hack for libreoffice as workarround
 				// closing libreoffice results in destroying its Bamf.Application object
 				// and creating a new object which renders our reference useless
 				// https://bugs.launchpad.net/bamf/+bug/1026426
 				// https://bugs.launchpad.net/plank/+bug/1029555
-				warn_if_fail (app == null || (app is Bamf.Application));
-				if (app != null && !(app is Bamf.Application))
+				warn_if_fail (app == null || app.is_valid ());
+				if (app != null && !app.is_valid ())
 					app = null;
 				
 				return app;
@@ -145,27 +145,27 @@ namespace Plank
 #endif
 		}
 		
-		void app_signals_connect (Bamf.Application app)
+		void app_signals_connect (RunningApp app)
 		{
 			app.active_changed.connect_after (handle_active_changed);
 			app.name_changed.connect_after (handle_name_changed);
 			app.running_changed.connect_after (handle_running_changed);
 			app.urgent_changed.connect_after (handle_urgent_changed);
 			app.user_visible_changed.connect_after (handle_user_visible_changed);
-			app.child_added.connect_after (handle_window_added);
-			app.child_removed.connect_after (handle_window_removed);
+			app.window_added.connect_after (handle_window_added);
+			app.window_removed.connect_after (handle_window_removed);
 			app.closed.connect_after (handle_closed);
 		}
 		
-		void app_signals_disconnect (Bamf.Application app)
+		void app_signals_disconnect (RunningApp app)
 		{
 			app.active_changed.disconnect (handle_active_changed);
 			app.name_changed.disconnect (handle_name_changed);
 			app.running_changed.disconnect (handle_running_changed);
 			app.urgent_changed.disconnect (handle_urgent_changed);
 			app.user_visible_changed.disconnect (handle_user_visible_changed);
-			app.child_added.disconnect (handle_window_added);
-			app.child_removed.disconnect (handle_window_removed);
+			app.window_added.disconnect (handle_window_added);
+			app.window_removed.disconnect (handle_window_removed);
 			app.closed.disconnect (handle_closed);
 		}
 		
@@ -256,21 +256,15 @@ namespace Plank
 			}
 		}
 		
-		void handle_window_added (Bamf.View? child)
+		void handle_window_added ()
 		{
-			if (!(child is Bamf.Window))
-				return;
-			
 			update_indicator ();
 			
 			app_window_added ();
 		}
 		
-		void handle_window_removed (Bamf.View? child)
+		void handle_window_removed ()
 		{
-			if (!(child is Bamf.Window))
-				return;
-			
 			update_indicator ();
 			
 			app_window_removed ();
@@ -289,7 +283,7 @@ namespace Plank
 				return;
 			}
 			
-			var window_count = App.get_windows ().length ();
+			var window_count = App.get_window_count ();
 			
 			if (window_count <= 1) {
 				if (Indicator != IndicatorState.SINGLE)
@@ -321,14 +315,14 @@ namespace Plank
 		{
 			if (!is_window ())
 				if (button == PopupButton.MIDDLE
-					|| (button == PopupButton.LEFT && (App == null || App.get_windows ().length () == 0
+					|| (button == PopupButton.LEFT && (App == null || App.get_window_count () == 0
 					|| (mod & Gdk.ModifierType.CONTROL_MASK) == Gdk.ModifierType.CONTROL_MASK))) {
 					launch ();
 					return AnimationType.BOUNCE;
 				}
 			
-			if (button == PopupButton.LEFT && App != null && App.get_windows ().length () > 0) {
-				WindowControl.smart_focus (App, event_time);
+			if (button == PopupButton.LEFT && App != null && App.get_window_count () > 0) {
+				App.smart_focus (event_time);
 				return AnimationType.DARKEN;
 			}
 			
@@ -340,7 +334,7 @@ namespace Plank
 		 */
 		protected override AnimationType on_scrolled (Gdk.ScrollDirection direction, Gdk.ModifierType mod, uint32 event_time)
 		{
-			if (App == null || App.get_windows ().length () == 0)
+			if (App == null || App.get_window_count () == 0)
 				return AnimationType.NONE;
 			
 			if (GLib.get_monotonic_time () - LastScrolled < ITEM_SCROLL_DURATION * 1000)
@@ -349,9 +343,9 @@ namespace Plank
 			LastScrolled = GLib.get_monotonic_time ();
 			
 			if (direction == Gdk.ScrollDirection.UP || direction == Gdk.ScrollDirection.LEFT)
-				WindowControl.focus_previous (App, event_time);
+				App.focus_previous (event_time);
 			else
-				WindowControl.focus_next (App, event_time);
+				App.focus_next (event_time);
 			
 			return AnimationType.DARKEN;
 		}
@@ -397,13 +391,7 @@ namespace Plank
 		{
 			var items = new Gee.ArrayList<Gtk.MenuItem> ();
 			
-			GLib.List<unowned Bamf.View>? windows = null;
-			if (App != null)
-				windows = App.get_windows ();
-			
-			var window_count = 0U;
-			if (windows != null)
-				window_count = windows.length ();
+			var window_count = (App != null ? App.get_window_count () : 0U);
 			
 			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
 			if (default_provider != null
@@ -418,7 +406,7 @@ namespace Plank
 			var event_time = Gtk.get_current_event_time ();
 			if (is_running () && window_count > 0) {
 				var item = create_menu_item ((window_count > 1 ? _("_Close All") : _("_Close")), "window-close-symbolic;;window-close");
-				item.activate.connect (() => WindowControl.close_all (App, event_time));
+				item.activate.connect (() => App.close_all (event_time));
 				items.add (item);
 			}
 			
@@ -457,13 +445,12 @@ namespace Plank
 				if (items.size > 0)
 					items.add (new Gtk.SeparatorMenuItem ());
 				
-				foreach (var view in windows) {
-					unowned Bamf.Window? window = (view as Bamf.Window);
-					if (window == null || window.get_transient () != null)
+				foreach (var window in App.get_windows ()) {
+					if (window.is_transient ())
 						continue;
 					
 					Gtk.MenuItem window_item;
-					var pbuf = WindowControl.get_window_icon (window);
+					var pbuf = window.get_icon ();
 					var window_name = window.get_name ();
 					window_name = shorten_window_name (window_name);
 					
@@ -475,7 +462,7 @@ namespace Plank
 					if (window.is_active ())
 						window_item.set_sensitive (false);
 					else
-						window_item.activate.connect (() => WindowControl.focus_window (window, event_time));
+						window_item.activate.connect (() => window.focus (event_time));
 					
 					items.add (window_item);
 				}

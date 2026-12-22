@@ -2,6 +2,12 @@ Plank: Stupidly simple.
 
 Note: There is no stability of ABI/API until further notice!
 
+Unreleased
+===============================================================================
+ * Support the Wayland session of Cinnamon, using gtk-layer-shell and the new
+   "Plank Bridge" extension for Cinnamon
+ * Fix the dock not moving to another monitor of the same size
+
 0.11.89 "Nazz" (2019-08-19)
 ===============================================================================
  * Various adjustments/fixes and preparations for 0.12.0

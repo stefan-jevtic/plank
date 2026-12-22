@@ -1,0 +1,7 @@
+{
+  "uuid": "plank-bridge@launchpad.net",
+  "name": "Plank Bridge",
+  "description": "Tells the Plank dock about open windows in Cinnamon's Wayland session",
+  "version": "1.0",
+  "cinnamon-version": ["6.8"]
+}

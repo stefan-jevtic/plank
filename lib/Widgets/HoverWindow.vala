@@ -38,13 +38,20 @@ namespace Plank
 		
 		public HoverWindow ()
 		{
-			GLib.Object (type: Gtk.WindowType.POPUP, type_hint: Gdk.WindowTypeHint.TOOLTIP);
+			// Popups need a parent on Wayland, but this is going to be a layer-surface there
+			GLib.Object (type: (environment_is_wayland_display () ? Gtk.WindowType.TOPLEVEL : Gtk.WindowType.POPUP),
+				type_hint: Gdk.WindowTypeHint.TOOLTIP);
 		}
 		
 		construct
 		{
 			app_paintable = true;
 			resizable = false;
+			
+			if (environment_is_wayland_display ()) {
+				decorated = false;
+				layer_shell_init_overlay (this);
+			}
 			
 			unowned Gdk.Screen screen = get_screen ();
 			set_visual (screen.get_rgba_visual () ?? screen.get_system_visual ());
@@ -76,7 +83,8 @@ namespace Plank
 		{
 			unowned Gdk.Screen screen = get_screen ();
 			Gdk.Rectangle monitor;
-			if (environment_is_session_desktop (XdgSessionDesktop.GNOME | XdgSessionDesktop.UBUNTU)) {
+			if (environment_is_wayland_display ()
+				|| environment_is_session_desktop (XdgSessionDesktop.GNOME | XdgSessionDesktop.UBUNTU)) {
 				screen.get_monitor_geometry (screen.get_monitor_at_point (x, y), out monitor);
 			} else {
 				monitor = screen.get_monitor_workarea (screen.get_monitor_at_point (x, y));
@@ -89,6 +97,14 @@ namespace Plank
 			
 			var width = get_allocated_width ();
 			var height = get_allocated_height ();
+			
+			// The allocation follows later on Wayland
+			if (environment_is_wayland_display ()) {
+				Gtk.Requisition requisition;
+				get_preferred_size (null, out requisition);
+				width = requisition.width;
+				height = requisition.height;
+			}
 			
 			switch (position) {
 			case Gtk.PositionType.BOTTOM:
@@ -112,7 +128,10 @@ namespace Plank
 			x = x.clamp (monitor.x, monitor.x + monitor.width - width);
 			y = y.clamp (monitor.y, monitor.y + monitor.height - height);
 			
-			move (x, y);
+			if (environment_is_wayland_display ())
+				layer_shell_move (this, x, y);
+			else
+				move (x, y);
 		}
 		
 		/**

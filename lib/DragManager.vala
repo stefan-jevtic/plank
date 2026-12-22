@@ -69,6 +69,7 @@ namespace Plank
 		bool drag_canceled = false;
 		bool drag_known = false;
 		bool drag_data_requested = false;
+		bool drag_dropped = false;
 		uint marker = 0U;
 		uint drag_hover_timer_id = 0U;
 		
@@ -217,7 +218,15 @@ namespace Plank
 				DragItem = null;
 			
 			if (DragItem == null) {
-				Gdk.drag_abort (context, Gtk.get_current_event_time ());
+				if (environment_is_wayland_display ()) {
+					// Gtk+ still needs the context after emitting this signal
+					Gdk.threads_add_idle_full (GLib.Priority.DEFAULT_IDLE, () => {
+						Gtk.drag_cancel (context);
+						return false;
+					});
+				} else {
+					Gdk.drag_abort (context, Gtk.get_current_event_time ());
+				}
 				return;
 			}
 			
@@ -225,6 +234,10 @@ namespace Plank
 			drag_item_redraw_handler_id = DragItem.needs_redraw.connect (() => {
 				set_drag_icon (context, DragItem, 0.8);
 			});
+			
+			// The compositor is in charge of the pointer on Wayland
+			if (environment_is_wayland_display ())
+				return;
 			
 			context.get_device ().grab (window.get_window (), Gdk.GrabOwnership.APPLICATION, true,
 				Gdk.EventMask.ALL_EVENTS_MASK, null, Gtk.get_current_event_time ());
@@ -281,6 +294,13 @@ namespace Plank
 		{
 			Gtk.drag_finish (context, true, false, time_);
 			
+			// On Wayland there is a drag_leave before and after this, although the pointer is still here
+			drag_dropped = true;
+			if (environment_is_wayland_display ()) {
+				controller.hide_manager.update_hovered_with_coords (x, y);
+				controller.window.update_hovered (x, y);
+			}
+			
 			if (drag_hover_timer_id > 0U) {
 				GLib.Source.remove (drag_hover_timer_id);
 				drag_hover_timer_id = 0U;
@@ -326,7 +346,14 @@ namespace Plank
 						DragItem.delete ();
 						
 						int x, y;
-						context.get_device ().get_position (null, out x, out y);
+						if (environment_is_wayland_display ()) {
+							// The best guess is where the item has left the dock
+							var win_rect = controller.position_manager.get_dock_window_region ();
+							x = win_rect.x + controller.renderer.local_cursor.x;
+							y = win_rect.y + controller.renderer.local_cursor.y;
+						} else {
+							context.get_device ().get_position (null, out x, out y);
+						}
 						PoofWindow.get_default ().show_at (x, y);
 					}
 				} else if (controller.window.HoveredItem == null) {
@@ -350,7 +377,8 @@ namespace Plank
 			
 			InternalDragActive = false;
 			DragItem = null;
-			context.get_device ().ungrab (Gtk.get_current_event_time ());
+			if (!environment_is_wayland_display ())
+				context.get_device ().ungrab (Gtk.get_current_event_time ());
 			
 			controller.window.notify["HoveredItem"].disconnect (hovered_item_changed);
 
@@ -371,7 +399,10 @@ namespace Plank
 				drag_hover_timer_id = 0U;
 			}
 			
-			controller.hide_manager.update_hovered ();
+			if (environment_is_wayland_display () && !drag_dropped)
+				controller.hide_manager.pointer_left ();
+			else
+				controller.hide_manager.update_hovered ();
 			drag_known = false;
 			
 			if (ExternalDragActive) {
@@ -421,6 +452,8 @@ namespace Plank
 		{
 			if (RepositionMode)
 				return true;
+			
+			drag_dropped = false;
 
 			if (ExternalDragActive == InternalDragActive)
 				ExternalDragActive = !InternalDragActive;
@@ -567,7 +600,9 @@ namespace Plank
 		{
 			// we dont really want to offer the drag to anything, merely pretend to, so we set a mimetype nothing takes
 			Gtk.TargetEntry te = { "text/plank-uri-list", Gtk.TargetFlags.SAME_APP, 0};
-			Gtk.drag_source_set (window, Gdk.ModifierType.BUTTON1_MASK, { te }, Gdk.DragAction.PRIVATE);
+			// Wayland compositors cancel a drag if both sides don't agree on an action
+			var action = (environment_is_wayland_display () ? Gdk.DragAction.COPY : Gdk.DragAction.PRIVATE);
+			Gtk.drag_source_set (window, Gdk.ModifierType.BUTTON1_MASK, { te }, action);
 		}
 		
 		void disable_drag_from (DockWindow window)

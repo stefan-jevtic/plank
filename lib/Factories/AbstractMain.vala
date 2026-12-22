@@ -250,15 +250,21 @@ namespace Plank
 			internal_quarks_initialize ();
 			environment_initialize ();
 			
-			// Make sure we are not doing silly things like trying to run in a wayland-session!
-			if (!environment_is_session_type (XdgSessionType.X11)) {
-				critical ("Only X11 environments are supported.");
+			if (environment_is_wayland_display ()) {
+				if (!GtkLayerShell.is_supported ()) {
+					critical ("This Wayland compositor is not supported, it lacks the layer-shell protocol.");
+					quit ();
+					return;
+				}
+			} else if (!environment_is_session_type (XdgSessionType.X11)) {
+				// Make sure we are not doing silly things like trying to run on XWayland!
+				critical ("Only native Wayland and X11 environments are supported.");
 				quit ();
 				return;
 			}
 			
 			Paths.initialize (exec_name, build_pkg_data_dir);
-			WindowControl.initialize ();
+			WindowTracker.get_default ().initialize ();
 			DockletManager.get_default ().load_docklets ();
 			
 			initialize ();

@@ -49,7 +49,7 @@ namespace Plank
 			// Make sure our launchers-directory exists
 			Paths.ensure_directory_exists (LaunchersDir);
 			
-			Matcher.get_default ().application_opened.connect (app_opened);
+			WindowTracker.get_default ().application_opened.connect (app_opened);
 			
 			try {
 				items_monitor = LaunchersDir.monitor_directory (0);
@@ -63,7 +63,7 @@ namespace Plank
 		{
 			queued_files = null;
 			
-			Matcher.get_default ().application_opened.disconnect (app_opened);
+			WindowTracker.get_default ().application_opened.disconnect (app_opened);
 			
 			if (items_monitor != null) {
 				items_monitor.changed.disconnect (handle_items_dir_changed);
@@ -72,7 +72,7 @@ namespace Plank
 			}
 		}
 		
-		protected unowned ApplicationDockItem? item_for_application (Bamf.Application app)
+		protected unowned ApplicationDockItem? item_for_application (RunningApp app)
 		{
 			var app_desktop_file = app.get_desktop_file ();
 			if (app_desktop_file != null && app_desktop_file.has_prefix ("/"))
@@ -87,7 +87,7 @@ namespace Plank
 				if (appitem == null)
 					continue;
 				
-				unowned Bamf.Application? item_app = appitem.App;
+				unowned RunningApp? item_app = appitem.App;
 				if (item_app != null && item_app == app)
 					return appitem;
 				
@@ -165,7 +165,7 @@ namespace Plank
 		public override void prepare ()
 		{
 			// Match running applications to their available dock-items
-			foreach (var app in Matcher.get_default ().active_launchers ()) {
+			foreach (var app in WindowTracker.get_default ().get_running_apps ()) {
 				unowned ApplicationDockItem? found = item_for_application (app);
 				if (found != null)
 					found.App = app;
@@ -193,10 +193,9 @@ namespace Plank
 			return item_list.to_array ();
 		}
 		
-		protected virtual void app_opened (Bamf.Application app)
+		protected virtual void app_opened (RunningApp app)
 		{
-			// Make sure internal window-list of Wnck is most up to date
-			Wnck.Screen.get_default ().force_update ();
+			WindowTracker.get_default ().refresh ();
 			
 			unowned ApplicationDockItem? found = item_for_application (app);
 			if (found != null)

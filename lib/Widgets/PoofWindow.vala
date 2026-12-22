@@ -60,6 +60,9 @@ namespace Plank
 			can_focus = false;
 			set_keep_above (true);
 			
+			if (environment_is_wayland_display ())
+				layer_shell_init_overlay (this);
+			
 			try {
 				poof_image = new Gdk.Pixbuf.from_resource ("%s/img/poof.svg".printf (Plank.G_RESOURCE_PATH));
 				poof_size = poof_image.width;
@@ -100,8 +103,14 @@ namespace Plank
 			start_time = GLib.get_monotonic_time ();
 			frame_time = start_time;
 						
+			x -= poof_size / 2;
+			y -= poof_size / 2;
+			
 			show ();
-			move (x - (poof_size / 2), y - (poof_size / 2));
+			if (environment_is_wayland_display ())
+				layer_shell_move (this, x, y);
+			else
+				move (x, y);
 
 			animation_timer_id = Gdk.threads_add_timeout (30, () => {
 				frame_time = GLib.get_monotonic_time ();

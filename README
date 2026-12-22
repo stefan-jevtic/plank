@@ -22,6 +22,36 @@ Common problems and solutions
 https://answers.launchpad.net/plank
 
 
+Using Plank on Wayland
+
+Plank runs natively in the Wayland session of Cinnamon 6.8 or later. It needs:
+ * a compositor supporting the wlr-layer-shell protocol, to place the dock
+ * the "Plank Bridge" extension for Cinnamon, which is installed with Plank, to
+   know about open windows. Enable it in System Settings -> Extensions.
+
+Without the extension Plank is only able to launch applications: there are no
+indicators, running applications which aren't pinned don't show up, and the dock
+doesn't hide for windows.
+
+What differs from X11:
+ * "Pressure reveal" has no effect. To reveal a hidden dock move the pointer to
+   the edge of the screen, or to the edge of the panel if there is one.
+
+To install it on Linux Mint without replacing the packaged version:
+
+  sudo apt install autoconf automake libtool intltool gettext autopoint valac \
+    libxml2-utils libgtk-3-dev libgee-0.8-dev libgnome-menu-3-dev \
+    libdbusmenu-gtk3-dev libbamf3-dev libwnck-3-dev libgtk-layer-shell-dev \
+    libxi-dev libxfixes-dev
+  ./autogen.sh --prefix=/usr/local
+  make
+  sudo make install
+  sudo ldconfig
+  # The settings of Cinnamon don't look for extensions in /usr/local
+  mkdir -p ~/.local/share/cinnamon/extensions
+  cp -r data/cinnamon/plank-bridge@launchpad.net ~/.local/share/cinnamon/extensions/
+
+
 How Can I Get Involved?
 
 Visit the Launchpad page: https://launchpad.net/plank

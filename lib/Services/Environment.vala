@@ -162,6 +162,15 @@ namespace Plank
 		return (type == session_type);
 	}
 	
+	/**
+	 * Whether we are a native Wayland client, which isn't the case if XWayland is used.
+	 */
+	public static bool environment_is_wayland_display ()
+	{
+		unowned Gdk.Display? display = Gdk.Display.get_default ();
+		return (display != null && !(display is Gdk.X11.Display));
+	}
+	
 	static XdgSessionClass get_xdg_session_class ()
 	{
 		unowned string? result;
